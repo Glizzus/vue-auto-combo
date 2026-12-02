@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import AutoCombo from '../src/AutoCombo.vue'
-import type { AutoComboInstance } from '../src/index'
+import type { AutoComboInstance, AutoComboProps } from '../src/index'
 
 const fruits = ['Apple', 'Banana']
 const countries = [
@@ -15,6 +15,10 @@ const value = ref<string | null>(null)
 const combo = ref<AutoComboInstance | null>(null)
 const valid: boolean | undefined = combo.value?.validate()
 combo.value?.focus()
+
+// Bare AutoComboProps keeps its pre-0.2.0 meaning: string options.
+const bare: AutoComboProps = { options: fruits }
+bare.options.map((o) => o.toUpperCase())
 </script>
 
 <template>

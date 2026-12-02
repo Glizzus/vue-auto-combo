@@ -9,7 +9,7 @@ export interface AutoComboOption {
   label: string
 }
 
-export interface AutoComboProps<T extends string | AutoComboOption = string | AutoComboOption> {
+export interface AutoComboProps<T extends string | AutoComboOption = string> {
   /** Selected value(s). `string | null` in single-select, `string[]` in multi-select. */
   modelValue?: string | string[] | null
   /** The list of suggestions to autocomplete from: strings or `{ value, label }` objects. */
