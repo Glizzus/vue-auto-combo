@@ -64,22 +64,29 @@ Or register globally: `app.use(VueAutoCombo)` (default export).
 
 Pass `{ value, label }` objects (type `AutoComboOption`) to show a label but
 store a key. `v-model`, events and `rules` get the `value`; everything visible
-shows the `label`.
+shows the `label`. Strings and objects can be mixed, and objects may carry
+extra fields: `filter` gets your original element back, fully typed.
 
 ```vue
 <script setup lang="ts">
 import { ref } from 'vue'
-import { AutoCombo, type AutoComboOption } from 'vue-auto-combo'
+import { AutoCombo } from 'vue-auto-combo'
 
-const countries: AutoComboOption[] = [
-  { value: 'us', label: 'United States' },
-  { value: 'fr', label: 'France' },
+const countries = [
+  { value: 'us', label: 'United States', code: 'USA' },
+  { value: 'fr', label: 'France', code: 'FRA' },
 ]
 const country = ref<string | null>('fr') // input shows "France"
 </script>
 
 <template>
-  <AutoCombo v-model="country" :options="countries" label="Country" />
+  <!-- `c` is your { value, label, code } object: no cast needed -->
+  <AutoCombo
+    v-model="country"
+    :options="countries"
+    :filter="(label, q, c) => c.code === q.toUpperCase() || label.includes(q)"
+    label="Country"
+  />
 </template>
 ```
 
@@ -88,12 +95,12 @@ const country = ref<string | null>('fr') // input shows "France"
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `modelValue` | `string \| string[] \| null` | `null` | `v-model`; `string[]` when `multiple` |
-| `options` | `string[] \| { value, label }[]` | — | Suggestions to autocomplete from (all strings or all objects) |
+| `options` | `T[]`, `T extends string \| { value, label }` | — | Suggestions: strings, objects (extra fields allowed), or a mix |
 | `multiple` | `boolean` | `false` | Multi-select mode |
 | `chips` | `boolean` | `true` | Chip display for multi-select values |
 | `freeText` | `boolean` | `false` | Allow values not present in `options` |
 | `createOption` | `boolean` | `true` | Show the `Add "…"` row in free-text mode (Enter-based free text still works when off) |
-| `filter` | `(label, query, option) => boolean` | substring on label | Custom matcher; `option` is the `{ value, label }` object |
+| `filter` | `(label, query, option) => boolean` | substring on label | Custom matcher; `option` is your original element (type `T`) |
 | `maxSelections` | `number` | — | Cap on multi-select values |
 | `placeholder` | `string` | `''` | Input placeholder |
 | `disabled` | `boolean` | `false` | Disable the whole control |
@@ -128,6 +135,8 @@ const country = ref<string | null>('fr') // input shows "France"
 | --- | --- |
 | `validate(): boolean` | Run `rules` now (e.g. on form submit); shows/clears the message and returns validity |
 | `focus(): void` | Focus the text input |
+
+Type the ref with the exported `AutoComboInstance` (the component is generic, so `InstanceType<typeof AutoCombo>` doesn't work): `ref<AutoComboInstance | null>(null)`.
 
 ## Styling
 

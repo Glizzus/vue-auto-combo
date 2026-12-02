@@ -9,13 +9,14 @@ third-party runtime dependencies, and follows the
 
 - **R1.1** The component renders a text input. As the user types, a dropdown
   listbox opens showing options that match the typed text.
-- **R1.2** Options are provided as a flat list via the `options` prop: either
-  all strings or all `{ value, label }` objects (see R13).
+- **R1.2** Options are provided as a flat list via the `options` prop: strings,
+  `{ value, label }` objects, or a mix of both (see R13).
 - **R1.3** Matching is case-insensitive substring matching by default.
 - **R1.4** A custom `filter` function prop
   `(label, query, option) => boolean` may replace the default matching. `label`
   is the option's display text (the string itself for string options) and
-  `option` is the normalized `{ value, label }` object.
+  `option` is the original element from `options` (the string itself, or the
+  caller's object including any extra fields).
 - **R1.5** The matched portion of each suggestion is visually highlighted.
 - **R1.6** When no options match, a "no results" message is shown (configurable
   via the `noResultsText` prop). In free-text mode an "Add …" affordance is
@@ -211,8 +212,9 @@ third-party runtime dependencies, and follows the
 
 ## 13. Key-value options
 
-- **R13.1** `options` may be `{ value, label }` objects (`AutoComboOption`). A
-  string option `s` is exactly `{ value: s, label: s }`. Options are
+- **R13.1** `options` may contain `{ value, label }` objects (`AutoComboOption`,
+  extra fields allowed), alone or mixed with strings. A string option `s` is
+  treated exactly as `{ value: s, label: s }`. Options are
   de-duplicated by `value`; the first occurrence wins.
 - **R13.2** The model, all events (`update:modelValue`, `select`, `remove`,
   `create`), and `rules` carry values. Everything the user sees shows labels:

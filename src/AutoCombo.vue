@@ -1,7 +1,5 @@
-<script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useUniqueId } from './useUniqueId'
-
+<script lang="ts">
+// Exported types live in a plain script block (a generic <script setup> cannot export types).
 export type AutoComboValue = string | string[] | null
 
 export interface AutoComboOption {
@@ -11,11 +9,11 @@ export interface AutoComboOption {
   label: string
 }
 
-export interface AutoComboProps {
+export interface AutoComboProps<T extends string | AutoComboOption = string | AutoComboOption> {
   /** Selected value(s). `string | null` in single-select, `string[]` in multi-select. */
   modelValue?: string | string[] | null
-  /** The suggestions: plain strings, or `{ value, label }` objects (never mixed). */
-  options: string[] | AutoComboOption[]
+  /** The suggestions: plain strings and/or `{ value, label }` objects (extra fields allowed). */
+  options: T[]
   /** Allow selecting multiple values. */
   multiple?: boolean
   /** Render multi-select values as removable chips (falls back to a text summary when false). */
@@ -24,8 +22,11 @@ export interface AutoComboProps {
   freeText?: boolean
   /** Show the `Add "<query>"` row in the dropdown (free-text mode only). */
   createOption?: boolean
-  /** Custom matcher on the option label; defaults to case-insensitive substring matching. */
-  filter?: (label: string, query: string, option: AutoComboOption) => boolean
+  /**
+   * Custom matcher on the option label; defaults to case-insensitive substring matching.
+   * `option` is the original element from `options`.
+   */
+  filter?: (label: string, query: string, option: T) => boolean
   /** Maximum number of values in multi-select mode. */
   maxSelections?: number
   placeholder?: string
@@ -60,7 +61,20 @@ export interface AutoComboProps {
   appendTo?: 'body' | 'self' | string | HTMLElement
 }
 
-const props = withDefaults(defineProps<AutoComboProps>(), {
+/** What a template ref to AutoCombo exposes. */
+export interface AutoComboInstance {
+  /** Run the `rules` now and show/clear the message; returns validity (R8.5). */
+  validate(): boolean
+  /** Move focus to the text input. */
+  focus(): void
+}
+</script>
+
+<script setup lang="ts" generic="T extends string | AutoComboOption">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useUniqueId } from './useUniqueId'
+
+const props = withDefaults(defineProps<AutoComboProps<T>>(), {
   modelValue: null,
   multiple: false,
   chips: true,
@@ -127,11 +141,12 @@ function uniqueValues(values: string[]) {
 }
 
 // Options keyed by value (first wins); a string `s` is `{ value: s, label: s }`.
+// `source` keeps the caller's original element for `filter`.
 const optionMap = computed(() => {
-  const map = new Map<string, AutoComboOption>()
-  for (const o of props.options) {
-    const option = typeof o === 'string' ? { value: o, label: o } : o
-    if (!map.has(option.value)) map.set(option.value, option)
+  const map = new Map<string, AutoComboOption & { source: T }>()
+  for (const source of props.options) {
+    const { value, label } = typeof source === 'string' ? { value: source, label: source } : source
+    if (!map.has(value)) map.set(value, { value, label, source })
   }
   return map
 })
@@ -173,7 +188,7 @@ const filteredOptions = computed(() => {
   // should offer every option again, not just the committed one.
   if (!q || (!props.multiple && q === singleLabel.value)) return normalizedOptions.value
   const match = props.filter ?? defaultFilter
-  return normalizedOptions.value.filter((o) => match(o.label, q, o))
+  return normalizedOptions.value.filter((o) => match(o.label, q, o.source))
 })
 
 const exactMatch = computed(() => {
@@ -189,7 +204,7 @@ interface ListItem {
 
 const items = computed<ListItem[]>(() => {
   const trimmedQuery = query.value.trim()
-  const list: ListItem[] = filteredOptions.value.map((o) => ({ kind: 'option', ...o }))
+  const list: ListItem[] = filteredOptions.value.map(({ value, label }) => ({ kind: 'option', value, label }))
   if (
     props.freeText &&
     props.createOption &&
@@ -656,11 +671,9 @@ function highlightParts(option: string): [string, string, string] {
 }
 
 defineExpose({
-  /** Run the `rules` now and show/clear the message; returns validity (R8.5). */
   validate: runValidation,
-  /** Move focus to the text input. */
   focus: () => inputEl.value?.focus(),
-})
+} satisfies AutoComboInstance)
 </script>
 
 <template>

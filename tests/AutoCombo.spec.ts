@@ -1027,7 +1027,7 @@ describe('14. key-value options (R13)', () => {
     wrapper.unmount()
   })
 
-  it('R13.3/R1.4 filters and highlights on the label; custom filter gets the option', async () => {
+  it('R13.3/R1.4 filters and highlights on the label; custom filter gets the original option', async () => {
     const wrapper = mountCombo({ options: COUNTRIES })
     await type(wrapper, 'us')
     expect(optionTexts(wrapper)).toEqual([])
@@ -1042,8 +1042,21 @@ describe('14. key-value options (R13)', () => {
     const custom = mountCombo({ options: COUNTRIES, filter })
     await type(custom, 'gb')
     expect(optionTexts(custom)).toEqual(['United Kingdom'])
-    expect(filter).toHaveBeenCalledWith('United Kingdom', 'gb', COUNTRIES[1])
+    expect(filter.mock.calls.find(([label]) => label === 'United Kingdom')?.[2]).toBe(COUNTRIES[1])
     custom.unmount()
+  })
+
+  it('R1.2/R13.1 accepts mixed string and object options; filter gets each original element', async () => {
+    const options = ['Other', { value: 'fr', label: 'France', code: 'FRA' }]
+    const filter = vi.fn((_label: string, _q: string, _option: unknown) => true)
+    const wrapper = mountCombo({ options, filter })
+    await type(wrapper, 'x')
+    expect(optionTexts(wrapper)).toEqual(['Other', 'France'])
+    expect(filter.mock.calls.map((call) => call[2])).toEqual(options)
+    expect(filter.mock.calls[1][2]).toBe(options[1])
+    await wrapper.findAll('.ac-option')[1].trigger('click')
+    expect(wrapper.props('modelValue')).toBe('fr')
+    wrapper.unmount()
   })
 
   it('R13.2/R13.3 chips, summary, and aria text show labels; selection is by value', async () => {
