@@ -1079,7 +1079,6 @@ describe('14. key-value options (R13)', () => {
   it('R13.4 single-select input shows the label, incl. external changes and late options', async () => {
     const wrapper = mountCombo({ options: COUNTRIES, modelValue: 'us' })
     expect(input(wrapper).element.value).toBe('United States')
-    // Reopening with the committed label still offers every option.
     await input(wrapper).trigger('focus')
     expect(optionTexts(wrapper)).toHaveLength(3)
     await wrapper.setProps({ modelValue: 'gb' })

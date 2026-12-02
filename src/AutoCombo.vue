@@ -1,5 +1,5 @@
 <script lang="ts">
-// Exported types live in a plain script block (a generic <script setup> cannot export types).
+// A generic <script setup> cannot export types, so they live here.
 export type AutoComboValue = string | string[] | null
 
 export interface AutoComboOption {
@@ -12,7 +12,7 @@ export interface AutoComboOption {
 export interface AutoComboProps<T extends string | AutoComboOption = string | AutoComboOption> {
   /** Selected value(s). `string | null` in single-select, `string[]` in multi-select. */
   modelValue?: string | string[] | null
-  /** The suggestions: plain strings and/or `{ value, label }` objects (extra fields allowed). */
+  /** The list of suggestions to autocomplete from: strings or `{ value, label }` objects. */
   options: T[]
   /** Allow selecting multiple values. */
   multiple?: boolean
@@ -22,10 +22,7 @@ export interface AutoComboProps<T extends string | AutoComboOption = string | Au
   freeText?: boolean
   /** Show the `Add "<query>"` row in the dropdown (free-text mode only). */
   createOption?: boolean
-  /**
-   * Custom matcher on the option label; defaults to case-insensitive substring matching.
-   * `option` is the original element from `options`.
-   */
+  /** Custom matcher; defaults to case-insensitive substring matching on the label. */
   filter?: (label: string, query: string, option: T) => boolean
   /** Maximum number of values in multi-select mode. */
   maxSelections?: number
@@ -63,9 +60,7 @@ export interface AutoComboProps<T extends string | AutoComboOption = string | Au
 
 /** What a template ref to AutoCombo exposes. */
 export interface AutoComboInstance {
-  /** Run the `rules` now and show/clear the message; returns validity (R8.5). */
   validate(): boolean
-  /** Move focus to the text input. */
   focus(): void
 }
 </script>
@@ -140,8 +135,7 @@ function uniqueValues(values: string[]) {
   return [...new Set(values)]
 }
 
-// Options keyed by value (first wins); a string `s` is `{ value: s, label: s }`.
-// `source` keeps the caller's original element for `filter`.
+// Keyed by value (first wins); `source` is the caller's original element, for `filter`.
 const optionMap = computed(() => {
   const map = new Map<string, AutoComboOption & { source: T }>()
   for (const source of props.options) {
@@ -153,7 +147,7 @@ const optionMap = computed(() => {
 
 const normalizedOptions = computed(() => [...optionMap.value.values()])
 
-/** Display text for a value; unknown values (free text, options not loaded yet) show as-is. */
+/** Display text for a value; a value with no option shows as-is. */
 function labelOf(value: string) {
   return optionMap.value.get(value)?.label ?? value
 }
@@ -204,7 +198,11 @@ interface ListItem {
 
 const items = computed<ListItem[]>(() => {
   const trimmedQuery = query.value.trim()
-  const list: ListItem[] = filteredOptions.value.map(({ value, label }) => ({ kind: 'option', value, label }))
+  const list: ListItem[] = filteredOptions.value.map(({ value, label }) => ({
+    kind: 'option',
+    value,
+    label,
+  }))
   if (
     props.freeText &&
     props.createOption &&
@@ -481,7 +479,6 @@ function commitCreatedValue(value: string) {
   const trimmedValue = value.trim()
   if (!trimmedValue) return
   if (props.multiple && (isSelected(trimmedValue) || atMax.value)) return
-  // Typed text that is an existing option's key selects it; it isn't new.
   if (!optionMap.value.has(trimmedValue)) emit('create', trimmedValue)
   commitOption(trimmedValue)
 }
@@ -655,8 +652,7 @@ watch(() => props.disabled, (disabled) => {
   if (disabled) close()
 })
 
-// Keep the input text in sync when a single-select model changes from outside
-// or its option's label arrives/changes.
+// Keep the input text in sync when a single-select model or its label changes from outside.
 watch([singleValue, singleLabel], ([, label]) => {
   if (!props.multiple) query.value = label ?? ''
 }, { immediate: true })
@@ -671,7 +667,9 @@ function highlightParts(option: string): [string, string, string] {
 }
 
 defineExpose({
+  /** Run the `rules` now and show/clear the message; returns validity (R8.5). */
   validate: runValidation,
+  /** Move focus to the text input. */
   focus: () => inputEl.value?.focus(),
 } satisfies AutoComboInstance)
 </script>

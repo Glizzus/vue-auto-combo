@@ -36,7 +36,7 @@ const FRUITS = [
 
 const meta: Meta<typeof AutoCombo> = {
   title: 'Components/AutoCombo',
-  // Storybook's Meta can't take a generic (functional-typed) component; args stay typed via Meta<typeof AutoCombo>.
+  // Storybook's Meta type rejects a generic component.
   component: AutoCombo as Meta<typeof AutoCombo>['component'],
   tags: ['autodocs'],
   args: {
