@@ -4,11 +4,18 @@ import { useUniqueId } from './useUniqueId'
 
 export type AutoComboValue = string | string[] | null
 
+export interface AutoComboOption {
+  /** The key: what v-model, events and rules carry. */
+  value: string
+  /** The text shown, searched and highlighted. */
+  label: string
+}
+
 export interface AutoComboProps {
   /** Selected value(s). `string | null` in single-select, `string[]` in multi-select. */
   modelValue?: string | string[] | null
-  /** The list of suggestions to autocomplete from. */
-  options: string[]
+  /** The suggestions: plain strings, or `{ value, label }` objects (never mixed). */
+  options: string[] | AutoComboOption[]
   /** Allow selecting multiple values. */
   multiple?: boolean
   /** Render multi-select values as removable chips (falls back to a text summary when false). */
@@ -17,8 +24,8 @@ export interface AutoComboProps {
   freeText?: boolean
   /** Show the `Add "<query>"` row in the dropdown (free-text mode only). */
   createOption?: boolean
-  /** Custom matcher; defaults to case-insensitive substring matching. */
-  filter?: (option: string, query: string) => boolean
+  /** Custom matcher on the option label; defaults to case-insensitive substring matching. */
+  filter?: (label: string, query: string, option: AutoComboOption) => boolean
   /** Maximum number of values in multi-select mode. */
   maxSelections?: number
   placeholder?: string
@@ -119,7 +126,22 @@ function uniqueValues(values: string[]) {
   return [...new Set(values)]
 }
 
-const normalizedOptions = computed(() => uniqueValues(props.options))
+// Options keyed by value (first wins); a string `s` is `{ value: s, label: s }`.
+const optionMap = computed(() => {
+  const map = new Map<string, AutoComboOption>()
+  for (const o of props.options) {
+    const option = typeof o === 'string' ? { value: o, label: o } : o
+    if (!map.has(option.value)) map.set(option.value, option)
+  }
+  return map
+})
+
+const normalizedOptions = computed(() => [...optionMap.value.values()])
+
+/** Display text for a value; unknown values (free text, options not loaded yet) show as-is. */
+function labelOf(value: string) {
+  return optionMap.value.get(value)?.label ?? value
+}
 
 const selectedValues = computed(() => {
   if (props.multiple) return Array.isArray(props.modelValue) ? uniqueValues(props.modelValue) : []
@@ -129,6 +151,8 @@ const selectedValues = computed(() => {
 const singleValue = computed(() =>
   !props.multiple && typeof props.modelValue === 'string' ? props.modelValue : null,
 )
+
+const singleLabel = computed(() => (singleValue.value === null ? null : labelOf(singleValue.value)))
 
 const hasSelection = computed(() => selectedValues.value.length > 0)
 
@@ -140,31 +164,32 @@ const atMax = computed(
     selectedValues.value.length >= props.maxSelections,
 )
 
-const defaultFilter = (option: string, q: string) =>
-  option.toLowerCase().includes(q.toLowerCase())
+const defaultFilter = (label: string, q: string) =>
+  label.toLowerCase().includes(q.toLowerCase())
 
 const filteredOptions = computed(() => {
   const q = query.value.trim()
-  // Reopening a single-select whose input still shows the committed value
+  // Reopening a single-select whose input still shows the committed label
   // should offer every option again, not just the committed one.
-  if (!q || (!props.multiple && q === singleValue.value)) return normalizedOptions.value
+  if (!q || (!props.multiple && q === singleLabel.value)) return normalizedOptions.value
   const match = props.filter ?? defaultFilter
-  return normalizedOptions.value.filter((o) => match(o, q))
+  return normalizedOptions.value.filter((o) => match(o.label, q, o))
 })
 
 const exactMatch = computed(() => {
   const q = query.value.trim().toLowerCase()
-  return normalizedOptions.value.find((o) => o.toLowerCase() === q) ?? null
+  return normalizedOptions.value.find((o) => o.label.toLowerCase() === q) ?? null
 })
 
 interface ListItem {
   kind: 'option' | 'create'
   value: string
+  label: string
 }
 
 const items = computed<ListItem[]>(() => {
   const trimmedQuery = query.value.trim()
-  const list: ListItem[] = filteredOptions.value.map((value) => ({ kind: 'option', value }))
+  const list: ListItem[] = filteredOptions.value.map((o) => ({ kind: 'option', ...o }))
   if (
     props.freeText &&
     props.createOption &&
@@ -173,7 +198,7 @@ const items = computed<ListItem[]>(() => {
     !isSelected(trimmedQuery) &&
     !(props.multiple && atMax.value)
   ) {
-    list.push({ kind: 'create', value: trimmedQuery })
+    list.push({ kind: 'create', value: trimmedQuery, label: trimmedQuery })
   }
   return list
 })
@@ -206,7 +231,7 @@ const inputLabel = computed(() => {
 
 const selectedDescription = computed(() => {
   if (!props.multiple || !selectedValues.value.length) return ''
-  return `Selected: ${selectedValues.value.join(', ')}`
+  return `Selected: ${selectedValues.value.map(labelOf).join(', ')}`
 })
 
 const statusText = computed(() => {
@@ -405,7 +430,7 @@ function closeAndReconcile() {
     emit('update:modelValue', null)
     emit('remove', singleValue.value)
   } else {
-    query.value = singleValue.value ?? ''
+    query.value = singleLabel.value ?? ''
   }
   // Leaving the field is the natural "touched" point for validation (R8.2).
   if (props.rules?.length) runValidation()
@@ -424,7 +449,7 @@ function commitOption(value: string) {
   } else {
     emit('update:modelValue', value)
     emit('select', value)
-    query.value = value
+    query.value = labelOf(value)
     close()
   }
 }
@@ -441,7 +466,8 @@ function commitCreatedValue(value: string) {
   const trimmedValue = value.trim()
   if (!trimmedValue) return
   if (props.multiple && (isSelected(trimmedValue) || atMax.value)) return
-  emit('create', trimmedValue)
+  // Typed text that is an existing option's key selects it; it isn't new.
+  if (!optionMap.value.has(trimmedValue)) emit('create', trimmedValue)
   commitOption(trimmedValue)
 }
 
@@ -523,10 +549,10 @@ function onKeydown(event: KeyboardEvent) {
         // option, anything else is created (R4.2/R4.3).
         const existing = exactMatch.value
         if (existing) {
-          if (props.multiple && isSelected(existing)) {
+          if (props.multiple && isSelected(existing.value)) {
             query.value = ''
           } else {
-            commitOption(existing)
+            commitOption(existing.value)
           }
         } else {
           commitCreatedValue(query.value)
@@ -614,15 +640,16 @@ watch(() => props.disabled, (disabled) => {
   if (disabled) close()
 })
 
-// Keep the input text in sync when a single-select model changes from outside.
-watch(singleValue, (value) => {
-  if (!props.multiple) query.value = value ?? ''
+// Keep the input text in sync when a single-select model changes from outside
+// or its option's label arrives/changes.
+watch([singleValue, singleLabel], ([, label]) => {
+  if (!props.multiple) query.value = label ?? ''
 }, { immediate: true })
 
 /** Split an option into [before, match, after] for highlight rendering. */
 function highlightParts(option: string): [string, string, string] {
   const q = query.value.trim()
-  if (!q || (!props.multiple && q === singleValue.value)) return [option, '', '']
+  if (!q || (!props.multiple && q === singleLabel.value)) return [option, '', '']
   const at = option.toLowerCase().indexOf(q.toLowerCase())
   if (at === -1) return [option, '', '']
   return [option.slice(0, at), option.slice(at, at + q.length), option.slice(at + q.length)]
@@ -653,11 +680,11 @@ defineExpose({
         </span>
         <template v-if="multiple && chips">
           <span v-for="value in selectedValues" :key="value" class="ac-chip">
-            <span class="ac-chip__text">{{ value }}</span>
+            <span class="ac-chip__text">{{ labelOf(value) }}</span>
             <button
               type="button"
               class="ac-chip__remove"
-              :aria-label="`Remove ${value}`"
+              :aria-label="`Remove ${labelOf(value)}`"
               :disabled="disabled"
               @mousedown.stop.prevent
               @click.stop="removeValue(value)"
@@ -667,7 +694,7 @@ defineExpose({
           </span>
         </template>
         <span v-else-if="multiple && hasSelection" class="ac-summary">
-          {{ selectedValues.join(', ') }}
+          {{ selectedValues.map(labelOf).join(', ') }}
         </span>
         <input
           :id="inputId"
@@ -756,7 +783,7 @@ defineExpose({
           >
             <template v-if="item.kind === 'option'">
               <span class="ac-option__text">
-                <template v-for="(part, i) in highlightParts(item.value)" :key="i">
+                <template v-for="(part, i) in highlightParts(item.label)" :key="i">
                   <mark v-if="i === 1 && part" class="ac-match">{{ part }}</mark>
                   <template v-else>{{ part }}</template>
                 </template>

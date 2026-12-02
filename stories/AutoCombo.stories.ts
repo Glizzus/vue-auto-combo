@@ -149,6 +149,23 @@ export const StartsWithFilter: Story = {
   },
 }
 
+export const KeyValueOptions: Story = {
+  name: 'Key-value options',
+  render: bound(['us', 'fr']),
+  args: {
+    options: [
+      { value: 'us', label: 'United States' },
+      { value: 'gb', label: 'United Kingdom' },
+      { value: 'fr', label: 'France' },
+      { value: 'de', label: 'Germany' },
+      { value: 'jp', label: 'Japan' },
+    ],
+    multiple: true,
+    label: 'Countries',
+    placeholder: 'Search countries…',
+  },
+}
+
 export const Disabled: Story = {
   render: bound(['Apple', 'Cherry']),
   args: {
